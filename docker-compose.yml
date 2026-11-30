@@ -1,0 +1,34 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: khatwa_db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: institutes_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./khatwa_database.sql:/docker-entrypoint-initdb.d/khatwa_database.sql:ro
+
+  backend:
+    build: .
+    container_name: khatwa_backend
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/institutes_db
+    depends_on:
+      - db
+    volumes:
+      - ./app:/app/app
+      - ./uploads:/app/uploads
+      - ./app/static:/app/app/static
+
+volumes:
+  postgres_data:

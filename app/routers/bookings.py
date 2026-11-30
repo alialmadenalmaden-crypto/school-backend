@@ -48,12 +48,22 @@ async def create_booking(
     if is_valid_uuid(student_id):
         student = db.query(Student).filter(Student.id == student_id).first()
     
-    print(f"[DEBUG BOOKING] resolved_course={course.title if course else None}")
-    print(f"[DEBUG BOOKING] resolved_student={student.email if student else None} (input student_id={student_id})")
+    try:
+        course_title = course.title if course else None
+        print(f"[DEBUG BOOKING] resolved_course_id={course.id if course else None}")
+    except Exception:
+        pass
     
     # If student or course is mock, bypass strict check to allow debugging
     # But if they are valid UUIDs and in DB, we use them.
     
+    if course and course.seats_available is not None:
+        if seats > course.seats_available:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"عذراً، المقاعد المتبقية في هذه الدورة ({course.seats_available}) أقل من عدد المقاعد المطلوبة ({seats})!"
+            )
+
     receipt_image_url = None
     
     # Save the uploaded receipt image (try Cloudinary first, fallback locally)
@@ -101,6 +111,8 @@ async def create_booking(
     try:
         if student and course:
             db.add(new_booking)
+            if course.seats_available is not None:
+                course.seats_available = max(0, course.seats_available - seats)
             db.commit()
             db.refresh(new_booking)
     except Exception as e:
@@ -183,6 +195,8 @@ def get_institute_bookings(institute_id: str, db: Session = Depends(get_db)):
     return [
         {
             "id": str(b.id),
+            "student_id": str(b.student_id) if b.student_id else "",
+            "student_email": b.student.email if b.student else "",
             "course_id": str(b.course_id),
             "course_title": b.course.title if b.course else "دورة غير معروفة",
             "student_name": b.student_name,

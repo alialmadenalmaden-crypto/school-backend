@@ -1,0 +1,10 @@
+venv/
+.idea/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.git/
+scratch/
+institutes_db.sqlite3

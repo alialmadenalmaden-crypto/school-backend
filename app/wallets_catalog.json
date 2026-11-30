@@ -1,0 +1,122 @@
+[
+  {
+    "id": "jeeb",
+    "name_ar": "محفظة جيب",
+    "name_en": "Jeeb Wallet",
+    "bank_name_ar": "بنك الكريمي للتمويل الأصغر الإسلامي",
+    "primary_color": "#EA0021",
+    "default_account_number": "123456789",
+    "logo_asset": "assets/images/wallets/jeeb.jpg",
+    "is_active": true
+  },
+  {
+    "id": "onecash",
+    "name_ar": "محفظة ون كاش",
+    "name_en": "OneCash",
+    "bank_name_ar": "شركة ون كاش لخدمات الدفع والتحصيل",
+    "primary_color": "#F37123",
+    "default_account_number": "777123456",
+    "logo_asset": "assets/images/wallets/onecash.jpg",
+    "is_active": true
+  },
+  {
+    "id": "floosak",
+    "name_ar": "محفظة فلوسك",
+    "name_en": "Floosak Wallet",
+    "bank_name_ar": "بنك اليمن والبحرين الشامل",
+    "primary_color": "#0F6A93",
+    "default_account_number": "888234567",
+    "logo_asset": "assets/images/wallets/floosak.png",
+    "is_active": true
+  },
+  {
+    "id": "jawali",
+    "name_ar": "محفظة جوالي",
+    "name_en": "Jawali Wallet",
+    "bank_name_ar": "بنك اليمن والكويت (YKB)",
+    "primary_color": "#F79320",
+    "default_account_number": "733456789",
+    "logo_asset": "assets/images/wallets/jawali.png",
+    "is_active": true
+  },
+  {
+    "id": "mobile_money",
+    "name_ar": "محفظة موبايل موني",
+    "name_en": "Mobile Money",
+    "bank_name_ar": "بنك التسليف التعاوني والزراعي (CAC Bank)",
+    "primary_color": "#0B2883",
+    "default_account_number": "770987654",
+    "logo_asset": "assets/images/wallets/mobile_money.png",
+    "is_active": true
+  },
+  {
+    "id": "saba_cash",
+    "name_ar": "محفظة سبأكاش",
+    "name_en": "Saba Cash",
+    "bank_name_ar": "بنك سبأ الإسلامي",
+    "primary_color": "#E40E20",
+    "default_account_number": "990123456",
+    "logo_asset": "assets/images/wallets/saba_cash.png",
+    "is_active": true
+  },
+  {
+    "id": "yemen_wallet",
+    "name_ar": "محفظة يمن والت",
+    "name_en": "Yemen Wallet",
+    "bank_name_ar": "بنك اليمن الدولي (IBY)",
+    "primary_color": "#7DC144",
+    "default_account_number": "334455667",
+    "logo_asset": "assets/images/wallets/yemen_wallet.png",
+    "is_active": true
+  },
+  {
+    "id": "cash",
+    "name_ar": "محفظة كاش",
+    "name_en": "Cash Wallet",
+    "bank_name_ar": "بنك التضامن الإسلامي",
+    "primary_color": "#006666",
+    "default_account_number": "445566778",
+    "logo_asset": "assets/images/wallets/cash.png",
+    "is_active": true
+  },
+  {
+    "id": "al_mutakamil",
+    "name_ar": "محفظة المتكامل",
+    "name_en": "Al-Mutakamil",
+    "bank_name_ar": "بنك القطيبي للتمويل الأصغر الإسلامي",
+    "primary_color": "#264186",
+    "default_account_number": "556677889",
+    "logo_asset": "assets/images/wallets/al_mutakamil.jpg",
+    "is_active": true
+  },
+  {
+    "id": "easy",
+    "name_ar": "محفظة إيزي",
+    "name_en": "Easy Wallet",
+    "bank_name_ar": "بنك اليمن والخليج (YGB)",
+    "primary_color": "#8FA815",
+    "default_account_number": "667788990",
+    "logo_asset": "assets/images/wallets/easy.png",
+    "is_active": true
+  },
+  {
+    "id": "جيب_وايلت",
+    "name_ar": "جيب وايلت",
+    "name_en": "ali",
+    "bank_name_ar": "",
+    "primary_color": "#F79320",
+    "default_account_number": "776225879",
+    "logo_asset": "/static/uploads/wallets/wallet_9e0e61b3.jpg",
+    "is_active": true
+  },
+  {
+    "id": "ون_كاشن",
+    "name_ar": "ون كاشن",
+    "name_en": "nive",
+    "bank_name_ar": "",
+    "primary_color": "#F79320",
+    "default_account_number": "8585985",
+    "logo_asset": "/static/uploads/wallets/wallet_dd08be9f.jpg",
+    "is_active": true
+  }
+]

@@ -5,6 +5,7 @@ import smtplib
 from datetime import datetime, timedelta
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from email.header import Header
 
 CODES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "verification_codes.json")
 
@@ -37,10 +38,6 @@ def generate_and_save_otp(email: str) -> str:
 
 def verify_saved_otp(email: str, input_code: str) -> bool:
     """Verifies if the OTP code is correct and not expired."""
-
-    # Master bypass code for testing/development
-    if input_code == "123456":
-        return True
 
     if not os.path.exists(CODES_FILE):
         return False
@@ -81,37 +78,152 @@ def verify_saved_otp(email: str, input_code: str) -> bool:
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "email_config.json")
 
 def send_otp_email(to_email: str, code: str) -> bool:
-    """Sends a formatted HTML email with the verification OTP code."""
+    """Sends a beautifully formatted HTML email with the verification OTP code for Khatwa Platform."""
     
-    html_body = f"""
-    <html>
-    <body style="font-family: Arial, sans-serif; direction: rtl; text-align: right; background-color: #f7fafc; padding: 20px;">
-        <div style="max-width: 500px; margin: auto; padding: 24px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-            <div style="text-align: center; margin-bottom: 20px;">
-                <h2 style="color: #1e3a8a; margin: 0; font-size: 22px;">تطبيق مسار التعليمي</h2>
-                <p style="color: #718096; font-size: 14px; margin-top: 5px;">رحلتك التعليمية تبدأ من هنا</p>
+    html_body = f"""<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>رمز التحقق — منصة خُطوة</title>
+</head>
+<body style="margin: 0; padding: 30px 15px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; direction: rtl; text-align: right; color: #1e293b;">
+    <div style="max-width: 520px; margin: 0 auto; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04); border: 1px solid #e2e8f0;">
+        
+        <!-- Header Banner -->
+        <div style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); padding: 36px 24px; text-align: center; color: #ffffff;">
+            <div style="display: inline-block; background: rgba(255, 255, 255, 0.15); padding: 8px 20px; border-radius: 50px; font-size: 13px; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 12px; backdrop-filter: blur(10px);">
+                🎓 منظومة خُطوة التعليمية الذكية
             </div>
-            <hr style="border: 0; border-top: 1px solid #edf2f7; margin-bottom: 20px;">
-            <p style="font-size: 15px; color: #2d3748; line-height: 1.6;">مرحباً بك في مسار،</p>
-            <p style="font-size: 15px; color: #4a5568; line-height: 1.6;">رمز التحقق الخاص بك لإتمام عملية التسجيل وتفعيل الحساب هو:</p>
-            
-            <div style="font-size: 28px; font-weight: bold; text-align: center; color: #1e3a8a; background: #ebf8ff; padding: 16px; border: 1px dashed #bee3f8; border-radius: 12px; margin: 24px 0; letter-spacing: 5px;">
-                {code}
-            </div>
-            
-            <p style="font-size: 13px; color: #e53e3e; line-height: 1.6; font-weight: 500;">🚨 يرجى عدم مشاركة هذا الرمز مع أي شخص آخر لحماية أمن حسابك.</p>
-            <hr style="border: 0; border-top: 1px solid #edf2f7; margin-top: 24px; margin-bottom: 20px;">
-            <p style="font-size: 13px; color: #718096; line-height: 1.6; margin: 0;">شكراً لك،<br>فريق عمل تطبيق مسار</p>
+            <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.5px;">رمز تأكيد الحساب</h1>
+            <p style="margin: 8px 0 0 0; font-size: 14px; opacity: 0.9;">بوابتك الذكية للتدريب والتعليم الأكاديمي والمهني</p>
         </div>
-    </body>
-    </html>
+
+        <!-- Body Content -->
+        <div style="padding: 32px 28px;">
+            <p style="margin: 0 0 12px 0; font-size: 16px; font-weight: 700; color: #0f172a;">مرحباً بك،</p>
+            <p style="margin: 0 0 24px 0; font-size: 14px; line-height: 1.7; color: #475569;">
+                شكراً لانضمامك إلى <strong>منصة خُطوة</strong>. يرجى استخدام رمز التحقق التالي لإتمام تسجيل حسابك وتفعيله بأمان:
+            </p>
+
+            <!-- OTP Box -->
+            <div style="background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%); border: 2px dashed #93c5fd; border-radius: 16px; padding: 24px 16px; text-align: center; margin: 24px 0;">
+                <div style="font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
+                    رمز التحقق الخاص بك (OTP)
+                </div>
+                <div style="font-size: 38px; font-weight: 900; color: #1d4ed8; letter-spacing: 10px; font-family: 'Courier New', Courier, monospace; text-shadow: 0 1px 2px rgba(0,0,0,0.05); user-select: all;">
+                    {code}
+                </div>
+                <div style="font-size: 12px; color: #64748b; margin-top: 10px;">
+                    ⏳ هذا الرمز صالح للاستخدام لمدة <strong>15 دقيقة</strong> فقط
+                </div>
+            </div>
+
+            <!-- Security Notice -->
+            <div style="background-color: #fef2f2; border-right: 4px solid #ef4444; border-radius: 8px; padding: 12px 16px; margin: 24px 0;">
+                <p style="margin: 0; font-size: 12px; line-height: 1.6; color: #991b1b;">
+                    <strong>تنبيه أمني هام:</strong> فريق عمل «خُطوة» لن يطلب منك هذا الرمز أبداً عبر الهاتف أو وسائل التواصل. يرجى عدم مشاركته مع أي شخص لحماية حسابك وبياناتك.
+                </p>
+            </div>
+
+            <p style="margin: 24px 0 0 0; font-size: 13px; line-height: 1.6; color: #64748b;">
+                إذا لم تقم بطلب هذا الرمز أو لم تحاول إنشاء حساب في منصة خُطوة، يمكنك تجاهل هذه الرسالة بأمان وسلام.
+            </p>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px 24px; text-align: center;">
+            <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.6;">
+                © 2026 منظومة خُطوة الذكية — لكافة المعاهد والجامعات والمراكز التدريبية.<br>
+                صنعاء — الجمهورية اليمنية
+            </p>
+        </div>
+    </div>
+</body>
+</html>
     """
 
-    # 1. Try sending via Resend API Key
+    # 1. Primary method: Brevo Transactional Email API (Direct Inbox delivery over HTTPS Port 443)
+    brevo_api_key = os.getenv("BREVO_API_KEY", "")
+    if not brevo_api_key and os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+                brevo_api_key = cfg.get("brevo_api_key", "")
+        except Exception:
+            pass
+
+    if brevo_api_key:
+        import urllib.request
+        try:
+            url = "https://api.brevo.com/v3/smtp/email"
+            headers = {
+                "accept": "application/json",
+                "api-key": brevo_api_key,
+                "content-type": "application/json"
+            }
+            payload = {
+                "sender": {
+                    "name": "منظومة خُطوة التعليمية",
+                    "email": "khatwa.platform.ye@gmail.com"
+                },
+                "to": [
+                    {
+                        "email": to_email
+                    }
+                ],
+                "subject": f"{code} هو رمز التحقق الخاص بك — منصة خُطوة",
+                "htmlContent": html_body
+            }
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=12) as response:
+                resp_text = response.read().decode("utf-8")
+                print(f"BREVO EMAIL SUCCESS to {to_email}: {resp_text}")
+                return True
+        except Exception as brevo_err:
+            print(f"BREVO EMAIL ERROR to {to_email}: {brevo_err}, falling back to Webhook...")
+
+    # 2. Secondary fallback: Google Apps Script Webhook (Works over HTTPS Port 443)
+    default_webhook = "https://script.google.com/macros/s/AKfycbwwIndNZISZY_NlpFLL1o1_dVkNHdvWHTR0jvaehXMOD7J9W3OkF5LSLhg8iJFhjP2o/exec"
+    webhook_url = os.getenv("GOOGLE_SCRIPT_WEBHOOK_URL", default_webhook)
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+                webhook_url = cfg.get("google_script_webhook_url", webhook_url)
+        except Exception:
+            pass
+
+    if webhook_url:
+        import urllib.request
+        try:
+            payload = {
+                "to": to_email,
+                "subject": f"{code} هو رمز التحقق الخاص بك — منصة خُطوة",
+                "html": html_body
+            }
+            req = urllib.request.Request(
+                webhook_url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=15) as response:
+                resp_text = response.read().decode("utf-8")
+                print(f"GOOGLE APPS SCRIPT EMAIL SUCCESS to {to_email}: {resp_text}")
+                return True
+        except Exception as webhook_err:
+            print(f"GOOGLE APPS SCRIPT EMAIL ERROR to {to_email}: {webhook_err}, falling back...")
+
+    # 3. Third fallback: Try sending via Resend API Key if configured
     resend_api_key = os.getenv("RESEND_API_KEY", "")
     if resend_api_key:
         import urllib.request
-        import json
         try:
             url = "https://api.resend.com/emails"
             headers = {
@@ -119,24 +231,24 @@ def send_otp_email(to_email: str, code: str) -> bool:
                 "Content-Type": "application/json"
             }
             payload = {
-                "from": "Msaar App <onboarding@resend.dev>",
+                "from": "Khatwa Platform <onboarding@resend.dev>",
                 "to": to_email,
-                "subject": "رمز التحقق لتطبيق مسار التعليمي",
+                "subject": f"{code} هو رمز التحقق الخاص بك — منصة خُطوة",
                 "html": html_body
             }
             data_encoded = json.dumps(payload).encode("utf-8")
             req = urllib.request.Request(url, data=data_encoded, headers=headers, method="POST")
-            with urllib.request.urlopen(req) as response:
+            with urllib.request.urlopen(req, timeout=15) as response:
                 print(f"RESEND EMAIL SUCCESS to {to_email}: {response.read().decode('utf-8')}")
                 return True
         except Exception as e:
             print(f"RESEND EMAIL ERROR, falling back to SMTP: {e}")
 
-    # 2. Fallback to standard SMTP
+    # 3. SMTP Config using official Khatwa credentials
     smtp_server = "smtp.gmail.com"
     smtp_port = 587
-    smtp_username = "msaar.student@gmail.com"
-    smtp_password = "antr klce mivp nmty"
+    smtp_username = "khatwa.platform.ye@gmail.com"
+    smtp_password = os.getenv("SMTP_PASSWORD", "")
 
     if os.path.exists(CONFIG_FILE):
         try:
@@ -145,7 +257,7 @@ def send_otp_email(to_email: str, code: str) -> bool:
                 smtp_server = config.get("smtp_server", smtp_server)
                 smtp_port = config.get("smtp_port", smtp_port)
                 smtp_username = config.get("smtp_username", smtp_username)
-                smtp_password = config.get("smtp_password", "")
+                smtp_password = config.get("smtp_password", smtp_password)
         except Exception:
             pass
 
@@ -153,20 +265,15 @@ def send_otp_email(to_email: str, code: str) -> bool:
     smtp_port = int(os.getenv("SMTP_PORT", str(smtp_port)))
     smtp_username = os.getenv("SMTP_USERNAME", smtp_username)
     smtp_password = os.getenv("SMTP_PASSWORD", smtp_password)
-    if not smtp_password or "ضع_كلمة_مرور" in smtp_password:
-        smtp_username = "msaar.student@gmail.com"
-        smtp_password = "antr klce mivp nmty"
-        smtp_server = "smtp.gmail.com"
-        smtp_port = 587
 
     try:
-        msg = MIMEMultipart()
-        msg['From'] = smtp_username
+        msg = MIMEMultipart('alternative')
+        msg['From'] = str(Header('منظومة خُطوة التعليمية', 'utf-8')) + f" <{smtp_username}>"
         msg['To'] = to_email
-        msg['Subject'] = "رمز التحقق لتطبيق مسار التعليمي"
+        msg['Subject'] = str(Header(f"{code} هو رمز التحقق الخاص بك — منصة خُطوة", 'utf-8'))
         msg.attach(MIMEText(html_body, 'html', 'utf-8'))
         
-        server = smtplib.SMTP(smtp_server, smtp_port)
+        server = smtplib.SMTP(smtp_server, smtp_port, timeout=15)
         server.starttls()
         server.login(smtp_username, smtp_password)
         server.sendmail(smtp_username, to_email, msg.as_string())

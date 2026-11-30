@@ -21,9 +21,14 @@ if IS_CLOUDINARY_CONFIGURED:
 else:
     print("Cloudinary variables missing. Using local file storage fallback.")
 
-def upload_image_to_cloudinary(file: Union[BinaryIO, bytes, str], folder: str = "platform_images") -> Optional[str]:
+def upload_image_to_cloudinary(
+    file: Union[BinaryIO, bytes, str], 
+    folder: str = "platform_images",
+    resource_type: str = "auto"
+) -> Optional[str]:
     """
-    Upload an image (file object, raw bytes, or base64 data string) to Cloudinary.
+    Upload an image or document (file object, raw bytes, or base64 data string) to Cloudinary.
+    Uses automatic format optimization (WebP/AVIF) and quality compression.
     Returns the secure URL string if successful, otherwise None.
     """
     if not IS_CLOUDINARY_CONFIGURED:
@@ -39,7 +44,10 @@ def upload_image_to_cloudinary(file: Union[BinaryIO, bytes, str], folder: str = 
         upload_result = cloudinary.uploader.upload(
             file,
             folder=folder,
-            resource_type="image"
+            resource_type=resource_type,
+            transformation=[
+                {"fetch_format": "auto", "quality": "auto:good", "crop": "limit", "width": 1920}
+            ] if resource_type in ["image", "auto"] else None
         )
         return upload_result.get("secure_url")
     except Exception as e:
