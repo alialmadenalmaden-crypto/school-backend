@@ -5,12 +5,15 @@ import os
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/institutes_db")
 
-# Seamless cloud failover: If DATABASE_URL points to the expired Render PostgreSQL instance,
-# automatically switch to the new active Render database
-EXPIRED_HOST = "dpg-d9dqfi37uimc73c1t5qg-a"
-NEW_LIVE_RENDER_DB = "postgresql://institutes_db_nq3g_user:EIaOMxBV9NTfSHap02XNgKpP3OYCyeF0@dpg-dbjimsoae00c73ebnao0-a/institutes_db_nq3g"
+# Seamless cloud failover: If DATABASE_URL points to an expired Render PostgreSQL instance,
+# automatically switch to the new active Render database (khatwa-db-new)
+EXPIRED_HOSTS = (
+    "dpg-d9dqfi37uimc73c1t5qg-a",
+    "dpg-dbjimsoae00c73ebnao0-a",
+)
+NEW_LIVE_RENDER_DB = "postgresql://khatwa_db_new_user:eqCBrQ5RcsHQOWxFB8g58JrtUCZaAYQ7@dpg-dca3st59el5s7384l5cg-a/khatwa_db_new"
 
-if EXPIRED_HOST in DATABASE_URL:
+if any(host in DATABASE_URL for host in EXPIRED_HOSTS):
     DATABASE_URL = NEW_LIVE_RENDER_DB
 
 engine = create_engine(DATABASE_URL)
