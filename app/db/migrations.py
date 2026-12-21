@@ -221,6 +221,7 @@ def run_startup_migrations(engine, Base):
                 "CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_created_at ON admin_activity_logs(created_at DESC);",
                 "CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_admin_id ON admin_activity_logs(admin_id);",
                 "CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_category ON admin_activity_logs(action_category);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_active_student_course_booking ON bookings (student_id, course_id) WHERE payment_status IN ('pending', 'confirmed') AND deleted_at IS NULL;",
             ]
             for statement in alter_statements:
                 try:

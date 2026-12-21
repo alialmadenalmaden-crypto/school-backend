@@ -4,6 +4,7 @@ import uuid
 from fastapi import APIRouter, Depends, Request, status, Form, UploadFile, File, HTTPException
 from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from app.db.session import get_db
 from app.models.tables import Booking, Student, Course
 from typing import Optional
@@ -39,6 +40,12 @@ async def create_booking(
     db: Session = Depends(get_db)
 ):
     # Verify course and student exist (only query if they are valid UUID strings to prevent PostgreSQL DataError)
+    if seats < 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="يجب أن يكون عدد المقاعد المطلوبة مقعداً واحداً على الأقل."
+        )
+
     course = None
     if is_valid_uuid(course_id):
         course = db.query(Course).filter(Course.id == course_id).first()
@@ -55,13 +62,24 @@ async def create_booking(
     except Exception:
         pass
     
-    # If student or course is mock, bypass strict check to allow debugging
-    # But if they are valid UUIDs and in DB, we use them.
-    
+    # Prevent duplicate active booking before processing uploads
+    if student and course:
+        existing_booking = db.query(Booking).filter(
+            Booking.student_id == student.id,
+            Booking.course_id == course.id,
+            Booking.payment_status.in_(["pending", "confirmed"]),
+            Booking.deleted_at.is_(None),
+        ).first()
+        if existing_booking:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="عذراً، لديك حجز مسجل مسبقاً في هذه الدورة ولا يمكنك حجز نفس الدورة أكثر من مرة!"
+            )
+
     if course and course.seats_available is not None:
         if seats > course.seats_available:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_409_CONFLICT,
                 detail=f"عذراً، المقاعد المتبقية في هذه الدورة ({course.seats_available}) أقل من عدد المقاعد المطلوبة ({seats})!"
             )
 
@@ -105,14 +123,63 @@ async def create_booking(
         notes=notes
     )
     
-    # Only try database save if we are not in pure mock/testing mode
+    # Execute atomic row-locked check & decrement in PostgreSQL (microsecond race-condition safe)
     try:
         if student and course:
-            db.add(new_booking)
+            # Lock the student row in PostgreSQL to serialize concurrent requests from the same student
+            db.query(Student).filter(Student.id == student.id).with_for_update().first()
+
+            existing_under_lock = db.query(Booking).filter(
+                Booking.student_id == student.id,
+                Booking.course_id == course.id,
+                Booking.payment_status.in_(["pending", "confirmed"]),
+                Booking.deleted_at.is_(None),
+            ).first()
+            if existing_under_lock:
+                db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="عذراً، لديك حجز مسجل مسبقاً في هذه الدورة ولا يمكنك حجز نفس الدورة أكثر من مرة!"
+                )
+
+            # Atomic conditional UPDATE in PostgreSQL: first transaction wins the row lock;
+            # any simultaneous second request waits microseconds for commit/rollback and re-evaluates seats_available >= seats.
             if course.seats_available is not None:
-                course.seats_available = max(0, course.seats_available - seats)
+                updated_rows = (
+                    db.query(Course)
+                    .filter(
+                        Course.id == course.id,
+                        Course.seats_available >= seats,
+                    )
+                    .update(
+                        {Course.seats_available: Course.seats_available - seats},
+                        synchronize_session=False,
+                    )
+                )
+                if updated_rows == 0:
+                    db.rollback()
+                    latest_course = db.query(Course).filter(Course.id == course.id).first()
+                    remaining = (
+                        latest_course.seats_available
+                        if latest_course and latest_course.seats_available is not None
+                        else 0
+                    )
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"عذراً، نفدت المقاعد المتاحة في هذه الدورة للتو! المقاعد المتبقية الآن: {remaining}"
+                    )
+
+            db.add(new_booking)
             db.commit()
             db.refresh(new_booking)
+    except HTTPException:
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="عذراً، لديك حجز مسجل مسبقاً في هذه الدورة ولا يمكنك حجز نفس الدورة أكثر من مرة!"
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(
@@ -225,8 +292,33 @@ def update_booking_status(booking_id: str, payment_status: str, request: Request
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="حالة الحجز غير صالحة! يجب أن تكون pending أو confirmed أو cancelled."
         )
+    old_status = booking.payment_status
     booking.payment_status = payment_status
     try:
+        if booking.course_id and booking.course and booking.course.seats_available is not None:
+            if old_status != "cancelled" and payment_status == "cancelled":
+                db.query(Course).filter(
+                    Course.id == booking.course_id,
+                    Course.seats_available.isnot(None),
+                ).update(
+                    {Course.seats_available: Course.seats_available + booking.seats},
+                    synchronize_session=False,
+                )
+            elif old_status == "cancelled" and payment_status in ["pending", "confirmed"]:
+                restored_rows = db.query(Course).filter(
+                    Course.id == booking.course_id,
+                    Course.seats_available >= booking.seats,
+                ).update(
+                    {Course.seats_available: Course.seats_available - booking.seats},
+                    synchronize_session=False,
+                )
+                if restored_rows == 0:
+                    db.rollback()
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="عذراً، لا توجد مقاعد متاحة كافية لإعادة تفعيل هذا الحجز!"
+                    )
+
         db.commit()
         db.refresh(booking)
         
@@ -250,6 +342,8 @@ def update_booking_status(booking_id: str, payment_status: str, request: Request
             body = f"مرحباً {student.full_name}، طلب حجزك في دورة '{course_title}' {status_text}."
             send_push_notification(student.fcm_token, title, body)
             
+    except HTTPException:
+        raise
     except Exception as e:
         db.rollback()
         raise HTTPException(
