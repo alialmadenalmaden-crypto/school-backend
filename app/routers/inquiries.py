@@ -1,7 +1,8 @@
 from datetime import datetime
 import uuid
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr
 
@@ -133,7 +134,7 @@ def get_inquiry(inquiry_id: str, db: Session = Depends(get_db)):
     }
 
 @router.put("/{inquiry_id}/reply")
-def reply_to_inquiry(inquiry_id: str, reply_in: InquiryReply, db: Session = Depends(get_db)):
+def reply_to_inquiry(inquiry_id: str, reply_in: InquiryReply, request: Request, db: Session = Depends(get_db)):
     try:
         inq_uuid = uuid.UUID(inquiry_id)
     except ValueError:
@@ -150,6 +151,17 @@ def reply_to_inquiry(inquiry_id: str, reply_in: InquiryReply, db: Session = Depe
 
     db.commit()
     db.refresh(inquiry)
+    log_admin_action(
+        db, request,
+        category="students",
+        action_type="update",
+        action_title=f"الرد على استعلام الطالب: {inquiry.student_name or inquiry.subject or inquiry_id}",
+        target_type="inquiry",
+        target_id=str(inquiry.id),
+        target_name=inquiry.subject or inquiry.student_name,
+        details=inquiry.reply,
+        always_log=True,
+    )
 
     return {
         "success": True,
@@ -181,11 +193,22 @@ def update_inquiry_status(inquiry_id: str, status_in: InquiryStatusUpdate, db: S
     inquiry.status = status_in.status
     db.commit()
     db.refresh(inquiry)
+    log_admin_action(
+        db, request,
+        category="students",
+        action_type="update",
+        action_title=f"الرد على استعلام الطالب: {inquiry.student_name or inquiry.subject or inquiry_id}",
+        target_type="inquiry",
+        target_id=str(inquiry.id),
+        target_name=inquiry.subject or inquiry.student_name,
+        details=inquiry.reply,
+        always_log=True,
+    )
 
     return {"success": True, "status": inquiry.status}
 
 @router.delete("/{inquiry_id}")
-def delete_inquiry(inquiry_id: str, db: Session = Depends(get_db)):
+def delete_inquiry(inquiry_id: str, request: Request, db: Session = Depends(get_db)):
     try:
         inq_uuid = uuid.UUID(inquiry_id)
     except ValueError:
@@ -195,7 +218,18 @@ def delete_inquiry(inquiry_id: str, db: Session = Depends(get_db)):
     if not inquiry:
         raise HTTPException(status_code=404, detail="الاستعلام غير موجود.")
 
+    inq_label = inquiry.subject or inquiry.student_name or inquiry_id
     db.delete(inquiry)
     db.commit()
+    log_admin_action(
+        db, request,
+        category="students",
+        action_type="delete",
+        action_title=f"حذف استعلام: {inq_label}",
+        target_type="inquiry",
+        target_id=str(inq_uuid),
+        target_name=inq_label,
+        always_log=True,
+    )
 
     return {"success": True, "message": "تم حذف الاستعلام بنجاح."}

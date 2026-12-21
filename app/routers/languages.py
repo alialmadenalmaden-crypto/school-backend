@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.tables import Language
@@ -33,7 +34,7 @@ def get_languages(db: Session = Depends(get_db)):
     return languages
 
 @router.post("/", response_model=LanguageResponse)
-def create_language(lang: LanguageCreate, db: Session = Depends(get_db)):
+def create_language(lang: LanguageCreate, request: Request, db: Session = Depends(get_db)):
     """Add a new language"""
     # Check if code already exists
     existing_lang = db.query(Language).filter(Language.code == lang.code).first()
@@ -49,6 +50,17 @@ def create_language(lang: LanguageCreate, db: Session = Depends(get_db)):
     db.add(new_language)
     db.commit()
     db.refresh(new_language)
+    log_admin_action(
+        db, request,
+        category="settings",
+        action_type="create",
+        action_title=f"إضافة لغة جديدة: {new_language.name}",
+        target_type="language",
+        target_id=str(new_language.id),
+        target_name=new_language.name,
+        details=f"الرمز: {new_language.code}",
+        always_log=True,
+    )
     return new_language
 
 class LanguageUpdate(BaseModel):
@@ -58,7 +70,7 @@ class LanguageUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 @router.put("/{language_id}", response_model=LanguageResponse)
-def update_language(language_id: uuid.UUID, lang_update: LanguageUpdate, db: Session = Depends(get_db)):
+def update_language(language_id: uuid.UUID, lang_update: LanguageUpdate, request: Request, db: Session = Depends(get_db)):
     """Update language details"""
     language = db.query(Language).filter(Language.id == language_id).first()
     if not language:
@@ -75,15 +87,38 @@ def update_language(language_id: uuid.UUID, lang_update: LanguageUpdate, db: Ses
         
     db.commit()
     db.refresh(language)
+    log_admin_action(
+        db, request,
+        category="settings",
+        action_type="update",
+        action_title=f"تحديث لغة: {language.name}",
+        target_type="language",
+        target_id=str(language.id),
+        target_name=language.name,
+        details=f"الحالة: {'نشط' if language.is_active else 'معطل'}",
+        always_log=True,
+    )
     return language
 
 @router.delete("/{language_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_language(language_id: uuid.UUID, db: Session = Depends(get_db)):
+def delete_language(language_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
     """Delete a language completely"""
     language = db.query(Language).filter(Language.id == language_id).first()
     if not language:
         raise HTTPException(status_code=404, detail="Language not found")
     
+    lang_name = language.name
+    lang_uid = str(language.id)
     db.delete(language)
     db.commit()
+    log_admin_action(
+        db, request,
+        category="settings",
+        action_type="delete",
+        action_title=f"حذف لغة: {lang_name}",
+        target_type="language",
+        target_id=lang_uid,
+        target_name=lang_name,
+        always_log=True,
+    )
     return {"message": "Language deleted successfully"}

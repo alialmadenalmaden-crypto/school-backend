@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Request, status, UploadFile, File
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.tables import Institute, InstituteAdmin, InstituteBranch, Course
@@ -168,7 +169,7 @@ def get_institutes(
 
 @router.post("/")
 @router.post("")
-def create_institute(inst_data: InstituteCreate, db: Session = Depends(get_db)):
+def create_institute(inst_data: InstituteCreate, request: Request, db: Session = Depends(get_db)):
     clean_email = inst_data.admin_email.strip().lower()
     clean_slug = (inst_data.slug or "").strip().lower()
     if not clean_slug:
@@ -222,6 +223,17 @@ def create_institute(inst_data: InstituteCreate, db: Session = Depends(get_db)):
         db.add(new_admin)
         db.commit()
         db.refresh(new_inst)
+        log_admin_action(
+            db, request,
+            category="institutes",
+            action_type="create",
+            action_title=f"إضافة معهد جديد: {new_inst.name}",
+            target_type="institute",
+            target_id=str(new_inst.id),
+            target_name=new_inst.name,
+            details=f"الموقع: {new_inst.location or '-'} | المعرف: {new_inst.slug}",
+            always_log=True,
+        )
         
     except Exception as e:
         db.rollback()
@@ -243,7 +255,7 @@ def create_institute(inst_data: InstituteCreate, db: Session = Depends(get_db)):
     }
 
 @router.patch("/{inst_id}/toggle/")
-def toggle_institute_active(inst_id: str, db: Session = Depends(get_db)):
+def toggle_institute_active(inst_id: str, request: Request, db: Session = Depends(get_db)):
     inst = db.query(Institute).filter(Institute.id == inst_id).first()
     if not inst:
         raise HTTPException(
@@ -253,6 +265,16 @@ def toggle_institute_active(inst_id: str, db: Session = Depends(get_db)):
         
     inst.is_active = not inst.is_active
     db.commit()
+    log_admin_action(
+        db, request,
+        category="institutes",
+        action_type="toggle",
+        action_title=f"{'تفعيل' if inst.is_active else 'تعطيل/إيقاف'} حساب معهد: {inst.name}",
+        target_type="institute",
+        target_id=str(inst.id),
+        target_name=inst.name,
+        always_log=True,
+    )
     
     return {
         "status": "success",
@@ -261,7 +283,7 @@ def toggle_institute_active(inst_id: str, db: Session = Depends(get_db)):
 
 @router.delete("/{inst_id}/")
 @router.delete("/{inst_id}")
-def delete_institute(inst_id: str, db: Session = Depends(get_db)):
+def delete_institute(inst_id: str, request: Request, db: Session = Depends(get_db)):
     import uuid
     try:
         val = uuid.UUID(inst_id)
@@ -280,8 +302,20 @@ def delete_institute(inst_id: str, db: Session = Depends(get_db)):
         db.query(Course).filter(Course.institute_id == inst.id).delete(synchronize_session=False)
         db.query(InstituteAdmin).filter(InstituteAdmin.institute_id == inst.id).delete(synchronize_session=False)
         db.query(InstituteBranch).filter(InstituteBranch.institute_id == inst.id).delete(synchronize_session=False)
+        inst_name = inst.name
+        inst_uid = str(inst.id)
         db.delete(inst)
         db.commit()
+        log_admin_action(
+            db, request,
+            category="institutes",
+            action_type="delete",
+            action_title=f"حذف معهد نهائياً: {inst_name}",
+            target_type="institute",
+            target_id=inst_uid,
+            target_name=inst_name,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(
@@ -292,12 +326,21 @@ def delete_institute(inst_id: str, db: Session = Depends(get_db)):
 
 # Accept requests
 @router.post("/requests/{req_id}/accept/")
-def accept_institute_request(req_id: str, inst_data: InstituteCreate, db: Session = Depends(get_db)):
-    return create_institute(inst_data, db)
+def accept_institute_request(req_id: str, inst_data: InstituteCreate, request: Request, db: Session = Depends(get_db)):
+    return create_institute(inst_data, request=request, db=db)
 
 # Reject requests
 @router.post("/requests/{req_id}/reject/")
-def reject_institute_request(req_id: str):
+def reject_institute_request(req_id: str, request: Request, db: Session = Depends(get_db)):
+    log_admin_action(
+        db, request,
+        category="institutes",
+        action_type="reject",
+        action_title=f"رفض طلب انضمام معهد رقم {req_id}",
+        target_type="institute_request",
+        target_id=req_id,
+        always_log=True,
+    )
     return {"status": "success", "message": f"Request {req_id} rejected successfully."}
 
 class UpdateSettingsRequest(BaseModel):
@@ -481,7 +524,7 @@ def debug_db(db: Session = Depends(get_db)):
 
 @router.put("/{inst_id}/")
 @router.put("/{inst_id}")
-def update_institute(inst_id: str, inst_data: InstituteUpdate, db: Session = Depends(get_db)):
+def update_institute(inst_id: str, inst_data: InstituteUpdate, request: Request, db: Session = Depends(get_db)):
     import uuid
     inst = None
     try:
@@ -525,6 +568,16 @@ def update_institute(inst_id: str, inst_data: InstituteUpdate, db: Session = Dep
     try:
         db.commit()
         db.refresh(inst)
+        log_admin_action(
+            db, request,
+            category="institutes",
+            action_type="update",
+            action_title=f"تعديل بيانات معهد: {inst.name}",
+            target_type="institute",
+            target_id=str(inst.id),
+            target_name=inst.name,
+            always_log=False,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(
@@ -1281,7 +1334,7 @@ def get_branch_requests(status_filter: Optional[str] = "all", db: Session = Depe
 
 @router.patch("/admin/branches/{branch_id}/approve")
 @router.patch("/admin/branches/{branch_id}/approve/")
-def approve_branch(branch_id: str, db: Session = Depends(get_db)):
+def approve_branch(branch_id: str, request: Request, db: Session = Depends(get_db)):
     """Super Admin approves a branch, publishing it to the student app."""
     import uuid
     try:
@@ -1311,6 +1364,17 @@ def approve_branch(branch_id: str, db: Session = Depends(get_db)):
 
     db.commit()
     db.refresh(branch)
+    log_admin_action(
+        db, request,
+        category="verification",
+        action_type="approve",
+        action_title=f"توثيق واعتماد فرع معهد: {branch.name_ar}",
+        target_type="institute_branch",
+        target_id=str(branch.id),
+        target_name=branch.name_ar,
+        details=f"المحافظة/المدينة: {branch.city or '-'}",
+        always_log=True,
+    )
 
     # Send persistent announcement / notification to institute
     try:
@@ -1336,7 +1400,7 @@ def approve_branch(branch_id: str, db: Session = Depends(get_db)):
 
 @router.patch("/admin/branches/{branch_id}/reject")
 @router.patch("/admin/branches/{branch_id}/reject/")
-def reject_branch(branch_id: str, payload: BranchRejectionPayload, db: Session = Depends(get_db)):
+def reject_branch(branch_id: str, payload: BranchRejectionPayload, request: Request, db: Session = Depends(get_db)):
     """Super Admin rejects a branch request with a reason."""
     import uuid
     try:
@@ -1367,6 +1431,17 @@ def reject_branch(branch_id: str, payload: BranchRejectionPayload, db: Session =
 
     db.commit()
     db.refresh(branch)
+    log_admin_action(
+        db, request,
+        category="verification",
+        action_type="reject",
+        action_title=f"رفض اعتماد فرع معهد: {branch.name_ar}",
+        target_type="institute_branch",
+        target_id=str(branch.id),
+        target_name=branch.name_ar,
+        details=f"السبب: {reason}",
+        always_log=True,
+    )
 
     # Send persistent alert to institute manager
     try:

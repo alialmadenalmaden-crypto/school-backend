@@ -1,6 +1,7 @@
 import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from app.core.audit_helper import log_admin_action
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 from app.db.session import get_db
@@ -41,7 +42,7 @@ def get_all_admin_staff(db: Session = Depends(get_db)):
     ]
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
-def create_admin_staff(data: AdminStaffCreate, db: Session = Depends(get_db)):
+def create_admin_staff(data: AdminStaffCreate, request: Request, db: Session = Depends(get_db)):
     # Check email duplicate
     existing = db.query(SuperAdmin).filter(SuperAdmin.email == data.email).first()
     if existing:
@@ -69,6 +70,17 @@ def create_admin_staff(data: AdminStaffCreate, db: Session = Depends(get_db)):
     try:
         db.commit()
         db.refresh(new_admin)
+        log_admin_action(
+            db, request,
+            category="staff",
+            action_type="create",
+            action_title=f"إضافة عضو جديد في لوحة التحكم: {new_admin.name}",
+            target_type="super_admin",
+            target_id=str(new_admin.id),
+            target_name=new_admin.name,
+            details=f"البريد: {new_admin.email} | الصلاحية: {VALID_ROLES.get(new_admin.role, new_admin.role)}",
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(
@@ -90,7 +102,7 @@ def create_admin_staff(data: AdminStaffCreate, db: Session = Depends(get_db)):
     }
 
 @router.delete("/{admin_id}/")
-def delete_admin_staff(admin_id: str, db: Session = Depends(get_db)):
+def delete_admin_staff(admin_id: str, request: Request, db: Session = Depends(get_db)):
     try:
         target_uuid = uuid.UUID(admin_id)
     except ValueError:
@@ -107,12 +119,26 @@ def delete_admin_staff(admin_id: str, db: Session = Depends(get_db)):
             detail="لا يمكن حذف الحساب الجذري الأساسي لمدير النظام!"
         )
 
+    admin_name = admin.name
+    admin_email = admin.email
+    admin_uid = str(admin.id)
     db.delete(admin)
     db.commit()
-    return {"status": "success", "message": f"تم حذف حساب المشرف '{admin.name}' بنجاح!"}
+    log_admin_action(
+        db, request,
+        category="staff",
+        action_type="delete",
+        action_title=f"حذف حساب عضو إداري: {admin_name}",
+        target_type="super_admin",
+        target_id=admin_uid,
+        target_name=admin_name,
+        details=f"البريد: {admin_email}",
+        always_log=True,
+    )
+    return {"status": "success", "message": f"تم حذف حساب المشرف '{admin_name}' بنجاح!"}
 
 @router.put("/{admin_id}/toggle-status/")
-def toggle_admin_status(admin_id: str, db: Session = Depends(get_db)):
+def toggle_admin_status(admin_id: str, request: Request, db: Session = Depends(get_db)):
     try:
         target_uuid = uuid.UUID(admin_id)
     except ValueError:
@@ -131,6 +157,16 @@ def toggle_admin_status(admin_id: str, db: Session = Depends(get_db)):
     current_status = admin.is_active if admin.is_active is not None else True
     admin.is_active = not current_status
     db.commit()
+    log_admin_action(
+        db, request,
+        category="staff",
+        action_type="toggle",
+        action_title=f"{'تفعيل' if admin.is_active else 'تعطيل'} حساب العضو الإداري: {admin.name}",
+        target_type="super_admin",
+        target_id=str(admin.id),
+        target_name=admin.name,
+        always_log=True,
+    )
     return {
         "status": "success",
         "is_active": admin.is_active,

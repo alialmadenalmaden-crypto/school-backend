@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.tables import Student, StudentActivityLog
@@ -28,7 +29,7 @@ def get_students(db: Session = Depends(get_db)):
     ]
 
 @router.patch("/{student_id}/toggle-active/")
-def toggle_student_active(student_id: str, db: Session = Depends(get_db)):
+def toggle_student_active(student_id: str, request: Request, db: Session = Depends(get_db)):
     student = db.query(Student).filter(Student.id == student_id).first()
     if not student:
         raise HTTPException(
@@ -37,13 +38,23 @@ def toggle_student_active(student_id: str, db: Session = Depends(get_db)):
         )
     student.is_active = not student.is_active
     db.commit()
+    log_admin_action(
+        db, request,
+        category="students",
+        action_type="toggle",
+        action_title=f"{'تفعيل' if student.is_active else 'تعطيل'} حساب الطالب: {student.full_name}",
+        target_type="student",
+        target_id=str(student.id),
+        target_name=student.full_name,
+        always_log=True,
+    )
     return {
         "status": "success",
         "is_active": student.is_active
     }
 
 @router.post("/{student_id}/send-alert/")
-def send_student_alert(student_id: str, alert: SendAlertRequest, db: Session = Depends(get_db)):
+def send_student_alert(student_id: str, alert: SendAlertRequest, request: Request, db: Session = Depends(get_db)):
     student = db.query(Student).filter(Student.id == student_id).first()
     if not student:
         raise HTTPException(
@@ -77,6 +88,17 @@ def send_student_alert(student_id: str, alert: SendAlertRequest, db: Session = D
         db.rollback()
 
     print(f"[DIRECT ALERT] Sent to Student: {student.full_name} | Title: {alert.title} | Message: {alert.message}")
+    log_admin_action(
+        db, request,
+        category="notifications",
+        action_type="broadcast",
+        action_title=f"إرسال تنبيه مباشر للطالب {student.full_name}: {alert.title}",
+        target_type="student",
+        target_id=str(student.id),
+        target_name=student.full_name,
+        details=alert.message,
+        always_log=False,
+    )
     return {
         "status": "success",
         "message": f"تم إرسال التنبيه إلى {student.full_name} بنجاح!"
@@ -85,7 +107,7 @@ def send_student_alert(student_id: str, alert: SendAlertRequest, db: Session = D
 
 @router.delete("/{student_id}/")
 @router.delete("/{student_id}")
-def delete_student(student_id: str, db: Session = Depends(get_db)):
+def delete_student(student_id: str, request: Request, db: Session = Depends(get_db)):
     import uuid
     student = None
     try:
@@ -115,8 +137,20 @@ def delete_student(student_id: str, db: Session = Depends(get_db)):
             if user:
                 db.query(UserDevice).filter(UserDevice.user_id == user.id).delete(synchronize_session=False)
                 db.delete(user)
+        s_name = student.full_name
+        s_uid = str(student.id)
         db.delete(student)
         db.commit()
+        log_admin_action(
+            db, request,
+            category="students",
+            action_type="delete",
+            action_title=f"حذف حساب الطالب: {s_name}",
+            target_type="student",
+            target_id=s_uid,
+            target_name=s_name,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(

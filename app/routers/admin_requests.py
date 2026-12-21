@@ -41,7 +41,8 @@ def upload_image(request: Request, file: UploadFile = File(...), db: Session = D
         )
 
 @router.post("/")
-def create_request(req_data: RequestCreate, db: Session = Depends(get_db)):
+def create_request(req_data: RequestCreate, request: Request, db: Session = Depends(get_db)):
+    from app.core.audit_helper import log_admin_action
     # Validate institute exists (unless broadcasting to all)
     inst = None
     is_broadcast = req_data.institute_id == "all" or req_data.request_type == "broadcast_announcement"
@@ -99,6 +100,19 @@ def create_request(req_data: RequestCreate, db: Session = Depends(get_db)):
                 detail=f"فشل إرسال الطلب: {str(e)}"
             )
         
+    if new_request.request_type == "broadcast_announcement":
+        log_admin_action(
+            db, request,
+            category="notifications",
+            action_type="broadcast",
+            action_title=f"نشر إعلان/تعميم إداري: {new_request.title}",
+            target_type="super_admin_request",
+            target_id=str(new_request.id),
+            target_name=inst.name if inst else "كافة المعاهد",
+            details=new_request.details,
+            always_log=False,
+        )
+
     return {
         "id": str(new_request.id),
         "institute_id": str(new_request.institute_id) if new_request.institute_id else "all",
@@ -135,7 +149,8 @@ def get_requests(status_filter: Optional[str] = None, db: Session = Depends(get_
     ]
 
 @router.patch("/{request_id}/approve/")
-def approve_request(request_id: str, db: Session = Depends(get_db)):
+def approve_request(request_id: str, request: Request, db: Session = Depends(get_db)):
+    from app.core.audit_helper import log_admin_action
     req = db.query(SuperAdminRequest).filter(SuperAdminRequest.id == request_id).first()
     if not req:
         raise HTTPException(
@@ -180,6 +195,18 @@ def approve_request(request_id: str, db: Session = Depends(get_db)):
         # Update request status
         req.status = "approved"
         db.commit()
+        inst_label = req.institute.name if req.institute else "المنصة"
+        log_admin_action(
+            db, request,
+            category="verification",
+            action_type="approve",
+            action_title=f"اعتماد طلب إداري ({req.request_type}): {req.title}",
+            target_type="super_admin_request",
+            target_id=str(req.id),
+            target_name=inst_label,
+            details=req.details,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(
@@ -190,7 +217,8 @@ def approve_request(request_id: str, db: Session = Depends(get_db)):
     return {"status": "success", "message": "تمت الموافقة على الطلب بنجاح وتحديث النظام."}
 
 @router.patch("/{request_id}/reject/")
-def reject_request(request_id: str, db: Session = Depends(get_db)):
+def reject_request(request_id: str, request: Request, db: Session = Depends(get_db)):
+    from app.core.audit_helper import log_admin_action
     req = db.query(SuperAdminRequest).filter(SuperAdminRequest.id == request_id).first()
     if not req:
         raise HTTPException(
@@ -214,6 +242,18 @@ def reject_request(request_id: str, db: Session = Depends(get_db)):
 
         req.status = "rejected"
         db.commit()
+        inst_label = req.institute.name if req.institute else "المنصة"
+        log_admin_action(
+            db, request,
+            category="verification",
+            action_type="reject",
+            action_title=f"رفض طلب إداري ({req.request_type}): {req.title}",
+            target_type="super_admin_request",
+            target_id=str(req.id),
+            target_name=inst_label,
+            details=req.details,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(

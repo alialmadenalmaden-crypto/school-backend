@@ -217,6 +217,10 @@ def run_startup_migrations(engine, Base):
                 "ALTER TABLE live_attendance ADD COLUMN IF NOT EXISTS marked_by UUID;",
                 "CREATE TABLE IF NOT EXISTS uploaded_media (id UUID PRIMARY KEY, storage_path VARCHAR(500) UNIQUE NOT NULL, mime_type VARCHAR(100) NOT NULL DEFAULT 'image/webp', data_base64 TEXT NOT NULL, file_size INT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
                 "CREATE INDEX IF NOT EXISTS idx_uploaded_media_path ON uploaded_media(storage_path);",
+                "CREATE TABLE IF NOT EXISTS admin_activity_logs (id UUID PRIMARY KEY, admin_id UUID REFERENCES super_admins(id) ON DELETE SET NULL, admin_name VARCHAR(150) NOT NULL, admin_email VARCHAR(255), admin_role VARCHAR(50) NOT NULL DEFAULT 'super_admin', action_category VARCHAR(50) NOT NULL, action_type VARCHAR(80) NOT NULL, action_title VARCHAR(255) NOT NULL, target_type VARCHAR(80), target_id VARCHAR(100), target_name VARCHAR(255), details TEXT, ip_address VARCHAR(64), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
+                "CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_created_at ON admin_activity_logs(created_at DESC);",
+                "CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_admin_id ON admin_activity_logs(admin_id);",
+                "CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_category ON admin_activity_logs(action_category);",
             ]
             for statement in alter_statements:
                 try:

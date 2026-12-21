@@ -4,7 +4,8 @@ Certificate Requests & Official Documents Router
 Manages student certificate requests, receipt uploads (Cloudinary),
 institute approval workflow, issuance, and verification.
 """
-from fastapi import APIRouter, Depends, HTTPException, status, Form, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Form, File, UploadFile
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, List
@@ -399,6 +400,7 @@ def get_certificate_request_details(request_id: str, db: Session = Depends(get_d
 def update_certificate_request_status(
     request_id: str,
     data: UpdateCertificateStatusRequest,
+    request: Request,
     db: Session = Depends(get_db)
 ):
     """
@@ -436,6 +438,17 @@ def update_certificate_request_status(
     student = db.query(Student).filter(Student.id == cert_req.student_id).first()
     course = db.query(Course).filter(Course.id == cert_req.course_id).first()
     course_name = course.title if course else "الدورة"
+    log_admin_action(
+        db, request,
+        category="verification",
+        action_type="update",
+        action_title=f"تحديث شهادة الطالب {cert_req.student_name_ar} ({cert_req.status})",
+        target_type="certificate_request",
+        target_id=str(cert_req.id),
+        target_name=course_name,
+        details=f"الحالة: {cert_req.status} | السداد: {cert_req.payment_status}",
+        always_log=False,
+    )
 
     if student and student.fcm_token:
         try:

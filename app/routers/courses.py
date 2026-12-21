@@ -1,5 +1,6 @@
 import json
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Request, status, UploadFile, File
+from app.core.audit_helper import log_admin_action
 import os
 import uuid
 import shutil
@@ -700,7 +701,7 @@ def get_admin_program_requests(status_filter: Optional[str] = "all", db: Session
 
 @router.patch("/admin/programs/{program_id}/approve")
 @router.patch("/admin/programs/{program_id}/approve/")
-def approve_program(program_id: str, db: Session = Depends(get_db)):
+def approve_program(program_id: str, request: Request, db: Session = Depends(get_db)):
     """Super Admin approves a training program, publishing it to students."""
     try:
         p_uuid = uuid.UUID(program_id)
@@ -754,7 +755,7 @@ def approve_program(program_id: str, db: Session = Depends(get_db)):
 
 @router.patch("/admin/programs/{program_id}/reject")
 @router.patch("/admin/programs/{program_id}/reject/")
-def reject_program(program_id: str, payload: ProgramRejectionPayload, db: Session = Depends(get_db)):
+def reject_program(program_id: str, payload: ProgramRejectionPayload, request: Request, db: Session = Depends(get_db)):
     """Super Admin rejects a training program with a reason."""
     try:
         p_uuid = uuid.UUID(program_id)
@@ -809,7 +810,7 @@ def reject_program(program_id: str, payload: ProgramRejectionPayload, db: Sessio
 
 @router.patch("/admin/programs/{program_id}/archive")
 @router.patch("/admin/programs/{program_id}/archive/")
-def archive_program(program_id: str, db: Session = Depends(get_db)):
+def archive_program(program_id: str, request: Request, db: Session = Depends(get_db)):
     """Super Admin archives a training program."""
     try:
         p_uuid = uuid.UUID(program_id)
@@ -823,6 +824,16 @@ def archive_program(program_id: str, db: Session = Depends(get_db)):
     prog.status = "archived"
     db.commit()
     db.refresh(prog)
+    log_admin_action(
+        db, request,
+        category="verification",
+        action_type="update",
+        action_title=f"أرشفة برنامج تدريبي: {prog.name_ar}",
+        target_type="course_program",
+        target_id=str(prog.id),
+        target_name=prog.name_ar,
+        always_log=True,
+    )
 
     return {
         "status": "success",
@@ -833,7 +844,7 @@ def archive_program(program_id: str, db: Session = Depends(get_db)):
 
 @router.patch("/admin/programs/{program_id}/restore")
 @router.patch("/admin/programs/{program_id}/restore/")
-def restore_program(program_id: str, db: Session = Depends(get_db)):
+def restore_program(program_id: str, request: Request, db: Session = Depends(get_db)):
     """Super Admin restores an archived training program."""
     try:
         p_uuid = uuid.UUID(program_id)
@@ -847,6 +858,16 @@ def restore_program(program_id: str, db: Session = Depends(get_db)):
     prog.status = "approved"
     db.commit()
     db.refresh(prog)
+    log_admin_action(
+        db, request,
+        category="verification",
+        action_type="approve",
+        action_title=f"استعادة برنامج تدريبي من الأرشيف: {prog.name_ar}",
+        target_type="course_program",
+        target_id=str(prog.id),
+        target_name=prog.name_ar,
+        always_log=True,
+    )
 
     return {
         "status": "success",

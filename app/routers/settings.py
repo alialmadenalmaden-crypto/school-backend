@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
@@ -113,7 +114,7 @@ def get_all_settings(db: Session = Depends(get_db)):
     ]
 
 @router.post("/")
-def set_setting(data: SettingUpdate, db: Session = Depends(get_db)):
+def set_setting(data: SettingUpdate, request: Request, db: Session = Depends(get_db)):
     """
     Create or update a system setting (Super Admin)
     """
@@ -135,6 +136,16 @@ def set_setting(data: SettingUpdate, db: Session = Depends(get_db)):
     try:
         db.commit()
         db.refresh(setting)
+        log_admin_action(
+            db, request,
+            category="settings",
+            action_type="update",
+            action_title=f"تحديث إعداد النظام: {setting.key}",
+            target_type="system_setting",
+            target_id=setting.key,
+            target_name=setting.description or setting.key,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"فشل حفظ الإعداد: {str(e)}")
@@ -150,7 +161,7 @@ def set_setting(data: SettingUpdate, db: Session = Depends(get_db)):
     }
 
 @router.put("/support")
-def update_support_contacts(data: SupportSettingsUpdate, db: Session = Depends(get_db)):
+def update_support_contacts(data: SupportSettingsUpdate, request: Request, db: Session = Depends(get_db)):
     """
     Dedicated endpoint for Super Admin to update Customer Support Phone & WhatsApp
     """
@@ -187,6 +198,15 @@ def update_support_contacts(data: SupportSettingsUpdate, db: Session = Depends(g
 
     try:
         db.commit()
+        log_admin_action(
+            db, request,
+            category="settings",
+            action_type="update",
+            action_title="تحديث أرقام وبيانات الدعم الفني",
+            target_type="support_settings",
+            details=f"هاتف: {updated.get('phone', '-')} | واتساب: {updated.get('whatsapp', '-')}",
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"فشل تحديث بيانات الدعم: {str(e)}")
@@ -264,7 +284,7 @@ def get_social_media_links(include_inactive: bool = False, db: Session = Depends
         ]
 
 @router.post("/social-media")
-def create_social_media_link(data: SocialMediaCreate, db: Session = Depends(get_db)):
+def create_social_media_link(data: SocialMediaCreate, request: Request, db: Session = Depends(get_db)):
     """
     Create a new social media link (Super Admin Dashboard)
     """
@@ -281,6 +301,17 @@ def create_social_media_link(data: SocialMediaCreate, db: Session = Depends(get_
     try:
         db.commit()
         db.refresh(new_link)
+        log_admin_action(
+            db, request,
+            category="settings",
+            action_type="create",
+            action_title=f"إضافة رابط تواصل اجتماعي: {new_link.name}",
+            target_type="social_media",
+            target_id=str(new_link.id),
+            target_name=new_link.name,
+            details=new_link.url,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"فشل إنشاء الرابط: {str(e)}")
@@ -300,7 +331,7 @@ def create_social_media_link(data: SocialMediaCreate, db: Session = Depends(get_
     }
 
 @router.put("/social-media/{link_id}")
-def update_social_media_link(link_id: str, data: SocialMediaUpdate, db: Session = Depends(get_db)):
+def update_social_media_link(link_id: str, data: SocialMediaUpdate, request: Request, db: Session = Depends(get_db)):
     """
     Update an existing social media link (Super Admin Dashboard)
     """
@@ -331,6 +362,16 @@ def update_social_media_link(link_id: str, data: SocialMediaUpdate, db: Session 
     try:
         db.commit()
         db.refresh(link)
+        log_admin_action(
+            db, request,
+            category="settings",
+            action_type="update",
+            action_title=f"تحديث رابط تواصل اجتماعي: {link.name}",
+            target_type="social_media",
+            target_id=str(link.id),
+            target_name=link.name,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"فشل تحديث الرابط: {str(e)}")
@@ -350,7 +391,7 @@ def update_social_media_link(link_id: str, data: SocialMediaUpdate, db: Session 
     }
 
 @router.delete("/social-media/{link_id}")
-def delete_social_media_link(link_id: str, db: Session = Depends(get_db)):
+def delete_social_media_link(link_id: str, request: Request, db: Session = Depends(get_db)):
     """
     Delete a social media link (Super Admin Dashboard)
     """
@@ -363,9 +404,21 @@ def delete_social_media_link(link_id: str, db: Session = Depends(get_db)):
     if not link:
         raise HTTPException(status_code=404, detail="رابط التواصل الاجتماعي غير موجود")
 
+    link_name = link.name
+    link_uid = str(link.id)
     db.delete(link)
     try:
         db.commit()
+        log_admin_action(
+            db, request,
+            category="settings",
+            action_type="delete",
+            action_title=f"حذف رابط تواصل اجتماعي: {link_name}",
+            target_type="social_media",
+            target_id=link_uid,
+            target_name=link_name,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"فشل حذف الرابط: {str(e)}")

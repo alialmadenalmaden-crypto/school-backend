@@ -37,6 +37,7 @@ from app.routers import (
     certificates,
     assignments,
     system_debug,
+    audit_logs,
 )
 
 # Initialize FastAPI App
@@ -234,6 +235,7 @@ app.include_router(inquiries.router, prefix="/api/inquiries", tags=["Inquiries"]
 app.include_router(certificates.router, prefix="/api/certificates", tags=["Certificates"])
 app.include_router(assignments.router, prefix="/api/assignments", tags=["Assignments & Homework"])
 app.include_router(system_debug.router)
+app.include_router(audit_logs.router, prefix="/api/admin/audit-logs", tags=["Admin Audit Logs"])
 
 # Startup Lifecycle Event
 @app.on_event("startup")

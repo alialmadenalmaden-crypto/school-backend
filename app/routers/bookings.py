@@ -1,7 +1,8 @@
 import os
 import shutil
 import uuid
-from fastapi import APIRouter, Depends, status, Form, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, Request, status, Form, UploadFile, File, HTTPException
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.tables import Booking, Student, Course
@@ -212,7 +213,7 @@ def get_institute_bookings(institute_id: str, db: Session = Depends(get_db)):
     ]
 
 @router.patch("/{booking_id}/status")
-def update_booking_status(booking_id: str, payment_status: str, db: Session = Depends(get_db)):
+def update_booking_status(booking_id: str, payment_status: str, request: Request, db: Session = Depends(get_db)):
     booking = db.query(Booking).filter(Booking.id == booking_id).first()
     if not booking:
         raise HTTPException(
@@ -231,6 +232,17 @@ def update_booking_status(booking_id: str, payment_status: str, db: Session = De
         
         # Send push notification to student if they have an FCM token!
         student = booking.student
+        course_title = booking.course.title if booking.course else "الدورة"
+        log_admin_action(
+            db, request,
+            category="finance",
+            action_type="approve" if payment_status == "confirmed" else ("reject" if payment_status == "cancelled" else "update"),
+            action_title=f"تحديث حالة الحجز ({payment_status}) للطالب {student.full_name if student else booking_id}",
+            target_type="booking",
+            target_id=str(booking.id),
+            target_name=course_title,
+            always_log=False,
+        )
         if student and student.fcm_token:
             course_title = booking.course.title if booking.course else "الدورة"
             status_text = "تم تأكيده وقبوله بنجاح" if payment_status == "confirmed" else "تم إلغاؤه من قبل المعهد" if payment_status == "cancelled" else "قيد الانتظار"

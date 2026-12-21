@@ -1,7 +1,8 @@
 import os
 import shutil
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Request, status, UploadFile, File
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.tables import Banner
@@ -89,7 +90,7 @@ def get_banners(only_active: bool = False, db: Session = Depends(get_db)):
     ]
 
 @router.post("/")
-def create_banner(banner_data: BannerCreate, db: Session = Depends(get_db)):
+def create_banner(banner_data: BannerCreate, request: Request, db: Session = Depends(get_db)):
     new_banner = Banner(
         title=banner_data.title,
         image_url=banner_data.image_url,
@@ -102,6 +103,17 @@ def create_banner(banner_data: BannerCreate, db: Session = Depends(get_db)):
         db.add(new_banner)
         db.commit()
         db.refresh(new_banner)
+        log_admin_action(
+            db, request,
+            category="ads",
+            action_type="create",
+            action_title=f"إضافة إعلان/بنر جديد: {new_banner.title}",
+            target_type="banner",
+            target_id=str(new_banner.id),
+            target_name=new_banner.title,
+            details=f"التصنيف: {new_banner.category or 'عام'} | الرابط: {new_banner.target_url or '-'}",
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(
@@ -119,7 +131,7 @@ def create_banner(banner_data: BannerCreate, db: Session = Depends(get_db)):
     }
 
 @router.put("/{banner_id}/")
-def update_banner(banner_id: str, banner_data: BannerUpdate, db: Session = Depends(get_db)):
+def update_banner(banner_id: str, banner_data: BannerUpdate, request: Request, db: Session = Depends(get_db)):
     banner = db.query(Banner).filter(Banner.id == banner_id).first()
     if not banner:
         raise HTTPException(
@@ -140,6 +152,17 @@ def update_banner(banner_id: str, banner_data: BannerUpdate, db: Session = Depen
     try:
         db.commit()
         db.refresh(banner)
+        log_admin_action(
+            db, request,
+            category="ads",
+            action_type="update",
+            action_title=f"تحديث إعلان التطبيق: {banner.title}",
+            target_type="banner",
+            target_id=str(banner.id),
+            target_name=banner.title,
+            details=f"الحالة: {'نشط' if banner.is_active else 'متوقف'}",
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(
@@ -156,14 +179,26 @@ def update_banner(banner_id: str, banner_data: BannerUpdate, db: Session = Depen
     }
 
 @router.delete("/{banner_id}/")
-def delete_banner(banner_id: str, db: Session = Depends(get_db)):
+def delete_banner(banner_id: str, request: Request, db: Session = Depends(get_db)):
     banner = db.query(Banner).filter(Banner.id == banner_id).first()
     if not banner:
         return {"status": "success", "message": "Mock banner removed."}
         
+    banner_title = banner.title
+    banner_uid = str(banner.id)
     try:
         db.delete(banner)
         db.commit()
+        log_admin_action(
+            db, request,
+            category="ads",
+            action_type="delete",
+            action_title=f"حذف إعلان التطبيق: {banner_title}",
+            target_type="banner",
+            target_id=banner_uid,
+            target_name=banner_title,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(

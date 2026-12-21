@@ -119,7 +119,8 @@ def get_categories(db: Session = Depends(get_db)):
     ]
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
-def create_category(cat: CategoryCreate, db: Session = Depends(get_db)):
+def create_category(cat: CategoryCreate, request: Request, db: Session = Depends(get_db)):
+    from app.core.audit_helper import log_admin_action
     """Add a new educational category from Super Admin Desktop"""
     try:
         from sqlalchemy import text
@@ -159,6 +160,16 @@ def create_category(cat: CategoryCreate, db: Session = Depends(get_db)):
     try:
         db.commit()
         db.refresh(new_cat)
+        log_admin_action(
+            db, request,
+            category="settings",
+            action_type="create",
+            action_title=f"إضافة قسم تعليمي جديد: {new_cat.name_ar}",
+            target_type="category",
+            target_id=str(new_cat.id),
+            target_name=new_cat.name_ar,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"فشل إضافة القسم: {str(e)}")
@@ -179,7 +190,8 @@ def create_category(cat: CategoryCreate, db: Session = Depends(get_db)):
     }
 
 @router.put("/{category_id}")
-def update_category(category_id: str, cat_update: CategoryUpdate, db: Session = Depends(get_db)):
+def update_category(category_id: str, cat_update: CategoryUpdate, request: Request, db: Session = Depends(get_db)):
+    from app.core.audit_helper import log_admin_action
     """Update educational category details"""
     try:
         from sqlalchemy import text
@@ -215,6 +227,16 @@ def update_category(category_id: str, cat_update: CategoryUpdate, db: Session = 
     try:
         db.commit()
         db.refresh(cat)
+        log_admin_action(
+            db, request,
+            category="settings",
+            action_type="update",
+            action_title=f"تحديث القسم التعليمي: {cat.name_ar}",
+            target_type="category",
+            target_id=str(cat.id),
+            target_name=cat.name_ar,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"فشل تحديث القسم: {str(e)}")
@@ -235,7 +257,8 @@ def update_category(category_id: str, cat_update: CategoryUpdate, db: Session = 
     }
 
 @router.delete("/{category_id}")
-def delete_category(category_id: str, db: Session = Depends(get_db)):
+def delete_category(category_id: str, request: Request, db: Session = Depends(get_db)):
+    from app.core.audit_helper import log_admin_action
     """Delete an educational category"""
     try:
         cat_uuid = uuid.UUID(category_id)
@@ -250,8 +273,20 @@ def delete_category(category_id: str, db: Session = Depends(get_db)):
         # Cascade delete related courses & programs to prevent foreign key errors
         db.query(Course).filter(Course.category_id == cat_uuid).delete(synchronize_session=False)
         db.query(CourseProgram).filter(CourseProgram.category_id == cat_uuid).delete(synchronize_session=False)
+        cat_name = cat.name_ar
+        cat_uid = str(cat.id)
         db.delete(cat)
         db.commit()
+        log_admin_action(
+            db, request,
+            category="settings",
+            action_type="delete",
+            action_title=f"حذف القسم التعليمي: {cat_name}",
+            target_type="category",
+            target_id=cat_uid,
+            target_name=cat_name,
+            always_log=True,
+        )
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"فشل حذف القسم: {str(e)}")

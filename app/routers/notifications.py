@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
@@ -50,7 +51,7 @@ def update_token(data: TokenUpdateRequest, db: Session = Depends(get_db)):
 
 @router.post("/broadcast/")
 @router.post("/broadcast")
-def broadcast_notification(data: BroadcastRequest, db: Session = Depends(get_db)):
+def broadcast_notification(data: BroadcastRequest, request: Request, db: Session = Depends(get_db)):
     # 1. Record announcement in SuperAdminRequest so all institutes receive it in their portal & desktop toast
     try:
         from app.models.tables import SuperAdminRequest, Institute
@@ -83,6 +84,18 @@ def broadcast_notification(data: BroadcastRequest, db: Session = Depends(get_db)
     except Exception as final_db_err:
         db.rollback()
         print(f"Broadcast SuperAdminRequest final db error: {final_db_err}")
+
+    target_ar = "كافة المستخدمين" if data.target == "all" else ("الطلاب" if data.target == "students" else ("المعاهد" if data.target == "institutes" else data.target))
+    log_admin_action(
+        db, request,
+        category="notifications",
+        action_type="broadcast",
+        action_title=f"إرسال إشعار جماعي إلى {target_ar}: {data.title}",
+        target_type="broadcast",
+        target_name=target_ar,
+        details=data.body,
+        always_log=True,
+    )
 
     try:
         if data.target == "all":

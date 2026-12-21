@@ -793,6 +793,26 @@ class UploadedMedia(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class AdminActivityLog(Base):
+    """سجل الرقابة والمتابعة لأفعال أعضاء لوحة التحكم العليا (Super Admin Staff Audit Log)."""
+    __tablename__ = "admin_activity_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    admin_id = Column(UUID(as_uuid=True), ForeignKey("super_admins.id", ondelete="SET NULL"), nullable=True, index=True)
+    admin_name = Column(String(150), nullable=False)
+    admin_email = Column(String(255), nullable=True)
+    admin_role = Column(String(50), nullable=False, default="super_admin")
+    action_category = Column(String(50), nullable=False, index=True)  # institutes, verification, notifications, ads, finance, students, settings, staff
+    action_type = Column(String(80), nullable=False)  # create, update, delete, approve, reject, toggle, broadcast
+    action_title = Column(String(255), nullable=False)
+    target_type = Column(String(80), nullable=True)
+    target_id = Column(String(100), nullable=True)
+    target_name = Column(String(255), nullable=True)
+    details = Column(Text, nullable=True)
+    ip_address = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
 
 
 

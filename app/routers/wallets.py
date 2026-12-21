@@ -1,7 +1,8 @@
 import os
 import json
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Request, status, UploadFile, File
+from app.core.audit_helper import log_admin_action
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 import uuid
@@ -76,7 +77,7 @@ def get_wallets():
     return load_catalog()
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
-def add_wallet(wallet_data: WalletCreate):
+def add_wallet(wallet_data: WalletCreate, request: Request, db: Session = Depends(get_db)):
     """Add a new wallet from Super Admin Dashboard"""
     wallets = load_catalog()
     
@@ -105,10 +106,21 @@ def add_wallet(wallet_data: WalletCreate):
     }
     wallets.append(new_entry)
     save_catalog(wallets)
+    log_admin_action(
+        db, request,
+        category="finance",
+        action_type="create",
+        action_title=f"إضافة محفظة دفع إلكترونية: {new_entry['name_ar']}",
+        target_type="wallet",
+        target_id=wallet_id,
+        target_name=new_entry["name_ar"],
+        details=f"البنك: {new_entry['bank_name_ar'] or '-'}",
+        always_log=True,
+    )
     return new_entry
 
 @router.put("/{wallet_id}")
-def update_wallet(wallet_id: str, update_data: WalletUpdate):
+def update_wallet(wallet_id: str, update_data: WalletUpdate, request: Request, db: Session = Depends(get_db)):
     """Update or toggle wallet status"""
     wallets = load_catalog()
     found = None
@@ -139,12 +151,24 @@ def update_wallet(wallet_id: str, update_data: WalletUpdate):
         found["is_active"] = update_data.is_active
         
     save_catalog(wallets)
+    log_admin_action(
+        db, request,
+        category="finance",
+        action_type="update",
+        action_title=f"تحديث محفظة الدفع: {found['name_ar']}",
+        target_type="wallet",
+        target_id=wallet_id,
+        target_name=found["name_ar"],
+        details=f"الحالة: {'مفعلة' if found.get('is_active') else 'معطلة'}",
+        always_log=True,
+    )
     return found
 
 @router.delete("/{wallet_id}")
-def delete_wallet(wallet_id: str):
+def delete_wallet(wallet_id: str, request: Request, db: Session = Depends(get_db)):
     """Delete a wallet"""
     wallets = load_catalog()
+    removed = next((w for w in wallets if w["id"] == wallet_id), None)
     initial_len = len(wallets)
     wallets = [w for w in wallets if w["id"] != wallet_id]
     if len(wallets) == initial_len:
@@ -153,4 +177,14 @@ def delete_wallet(wallet_id: str):
             detail="المحفظة غير موجودة!"
         )
     save_catalog(wallets)
+    log_admin_action(
+        db, request,
+        category="finance",
+        action_type="delete",
+        action_title=f"حذف محفظة الدفع: {removed['name_ar'] if removed else wallet_id}",
+        target_type="wallet",
+        target_id=wallet_id,
+        target_name=removed["name_ar"] if removed else wallet_id,
+        always_log=True,
+    )
     return {"status": "success", "message": "تم حذف المحفظة بنجاح!"}
