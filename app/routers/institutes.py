@@ -36,35 +36,20 @@ def calculate_haversine_distance(lat1: float, lon1: float, lat2: float, lon2: fl
     return R * c
 
 @router.post("/upload-logo")
-async def upload_institute_logo(file: UploadFile = File(...)):
-    # 1. Try Cloudinary (automatic WebP via fetch_format: auto)
+async def upload_institute_logo(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.core.media_helper import save_uploaded_image
     try:
-        from app.core.cloudinary_config import upload_image_to_cloudinary
-        cloudinary_url = upload_image_to_cloudinary(file.file, folder="institutes")
-        if cloudinary_url:
-            return {"logo_url": cloudinary_url}
-    except Exception as cl_err:
-        print(f"Cloudinary upload bypass to local fallback: {cl_err}")
-
-    # 2. Local Fallback with WebP conversion algorithm
-    try:
-        file.file.seek(0)
-        clean_stem = f"institute_{uuid.uuid4().hex[:10]}"
-        try:
-            from PIL import Image
-            img = Image.open(file.file)
-            clean_name = f"{clean_stem}.webp"
-            file_path = os.path.join(INSTITUTE_UPLOAD_DIR, clean_name)
-            img.save(file_path, "WEBP", quality=85, optimize=True)
-            return {"logo_url": f"/static/uploads/institutes/{clean_name}"}
-        except Exception as pil_err:
-            file.file.seek(0)
-            ext = os.path.splitext(file.filename)[1] or ".png"
-            clean_name = f"{clean_stem}{ext}"
-            file_path = os.path.join(INSTITUTE_UPLOAD_DIR, clean_name)
-            with open(file_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
-            return {"logo_url": f"/static/uploads/institutes/{clean_name}"}
+        url = save_uploaded_image(
+            file.file,
+            db=db,
+            subdir="institutes",
+            prefix="institute",
+            original_filename=file.filename,
+            max_width=800,
+            quality=85,
+            cloudinary_folder="institutes",
+        )
+        return {"logo_url": url}
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

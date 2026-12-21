@@ -66,28 +66,25 @@ async def create_booking(
 
     receipt_image_url = None
     
-    # Save the uploaded receipt image (try Cloudinary first, fallback locally)
+    # Save the uploaded receipt image (WebP + PostgreSQL Base64 backup)
     if receipt_file:
+        from app.core.media_helper import save_uploaded_image
         try:
-            cloudinary_url = upload_image_to_cloudinary(receipt_file.file, folder="receipts")
-            if cloudinary_url:
-                receipt_image_url = cloudinary_url
-        except Exception as cl_err:
-            print(f"Cloudinary receipt upload bypass to local fallback: {cl_err}")
-
-        if not receipt_image_url:
-            try:
-                receipt_file.file.seek(0)
-                filename = f"{uuid.uuid4()}_{receipt_file.filename}"
-                file_path = os.path.join(UPLOAD_DIR, filename)
-                with open(file_path, "wb") as buffer:
-                    shutil.copyfileobj(receipt_file.file, buffer)
-                receipt_image_url = f"/static/uploads/{filename}"
-            except Exception as e:
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=f"فشل حفظ ملف الإشعار: {str(e)}"
-                )
+            receipt_image_url = save_uploaded_image(
+                receipt_file.file,
+                db=db,
+                subdir="receipts",
+                prefix="receipt",
+                original_filename=receipt_file.filename,
+                max_width=1400,
+                quality=85,
+                cloudinary_folder="receipts",
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"فشل حفظ ملف الإشعار: {str(e)}"
+            )
             
     # Create booking record in the database
     new_booking = Booking(

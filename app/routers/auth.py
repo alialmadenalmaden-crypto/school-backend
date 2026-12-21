@@ -466,6 +466,7 @@ def login_institute(credentials: InstituteLogin, db: Session = Depends(get_db)):
             "id": str(inst.id),
             "name": inst.name,
             "slug": inst.slug,
+            "logo_url": inst.logo_url or f"https://api.dicebear.com/7.x/initials/png?seed={inst.slug}",
             "category": inst.category or "",
             "location": inst.location or "",
             "jeep_number": inst.jeep_number or "",

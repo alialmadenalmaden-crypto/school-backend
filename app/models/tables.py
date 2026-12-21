@@ -777,6 +777,22 @@ class AssignmentSubmission(Base):
     student = relationship("Student")
 
 
+class UploadedMedia(Base):
+    """
+    Persistent Base64 backup for uploaded images (course covers, institute logos,
+    banners, categories, wallets, and receipts) so ephemeral cloud container
+    restarts never lose /static/uploads/* assets.
+    """
+    __tablename__ = "uploaded_media"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    storage_path = Column(String(500), unique=True, nullable=False, index=True)
+    mime_type = Column(String(100), nullable=False, default="image/webp")
+    data_base64 = Column(Text, nullable=False)
+    file_size = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 
 
 

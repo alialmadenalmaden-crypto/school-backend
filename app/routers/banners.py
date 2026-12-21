@@ -29,24 +29,20 @@ class BannerUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 @router.post("/upload")
-async def upload_banner_image(file: UploadFile = File(...)):
-    # 1. Try uploading to Cloudinary
+async def upload_banner_image(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.core.media_helper import save_uploaded_image
     try:
-        cloudinary_url = upload_image_to_cloudinary(file.file, folder="banners")
-        if cloudinary_url:
-            return {"image_url": cloudinary_url}
-    except Exception as cl_err:
-        print(f"Cloudinary upload bypass to local fallback: {cl_err}")
-
-    # 2. Local Fallback if Cloudinary is not configured or fails
-    try:
-        # Rewind the file stream in case it was read during Cloudinary attempt
-        file.file.seek(0)
-        filename = f"banner_{uuid.uuid4()}_{file.filename}"
-        file_path = os.path.join(UPLOAD_DIR, filename)
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        return {"image_url": f"/static/uploads/{filename}"}
+        url = save_uploaded_image(
+            file.file,
+            db=db,
+            subdir="banners",
+            prefix="banner",
+            original_filename=file.filename,
+            max_width=1600,
+            quality=85,
+            cloudinary_folder="banners",
+        )
+        return {"image_url": url}
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

@@ -18,27 +18,27 @@ class RequestCreate(BaseModel):
     image_url: Optional[str] = None
 
 @router.post("/upload-image/")
-def upload_image(request: Request, file: UploadFile = File(...)):
-    # Create uploads directory under static
-    upload_dir = os.path.join("app", "static", "uploads")
-    os.makedirs(upload_dir, exist_ok=True)
-    
-    # Generate unique filename to prevent collision
-    filename = f"{uuid.uuid4()}_{file.filename}"
-    file_path = os.path.join(upload_dir, filename)
-    
+def upload_image(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.core.media_helper import save_uploaded_image
     try:
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+        url = save_uploaded_image(
+            file.file,
+            db=db,
+            subdir="",
+            prefix="img",
+            original_filename=file.filename,
+            max_width=1200,
+            quality=85,
+            cloudinary_folder="institutes",
+            request=request,
+            return_absolute=True,
+        )
+        return {"url": url}
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"فشل حفظ الصورة المرفوعة: {str(e)}"
         )
-        
-    # Return the dynamic server URL
-    base_url = str(request.base_url).rstrip('/')
-    return {"url": f"{base_url}/static/uploads/{filename}"}
 
 @router.post("/")
 def create_request(req_data: RequestCreate, db: Session = Depends(get_db)):

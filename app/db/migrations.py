@@ -215,6 +215,8 @@ def run_startup_migrations(engine, Base):
                 "ALTER TABLE live_attendance ADD COLUMN IF NOT EXISTS is_officially_marked BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE live_attendance ADD COLUMN IF NOT EXISTS marked_at TIMESTAMP;",
                 "ALTER TABLE live_attendance ADD COLUMN IF NOT EXISTS marked_by UUID;",
+                "CREATE TABLE IF NOT EXISTS uploaded_media (id UUID PRIMARY KEY, storage_path VARCHAR(500) UNIQUE NOT NULL, mime_type VARCHAR(100) NOT NULL DEFAULT 'image/webp', data_base64 TEXT NOT NULL, file_size INT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);",
+                "CREATE INDEX IF NOT EXISTS idx_uploaded_media_path ON uploaded_media(storage_path);",
             ]
             for statement in alter_statements:
                 try:

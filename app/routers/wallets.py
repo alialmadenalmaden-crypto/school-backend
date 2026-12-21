@@ -1,7 +1,9 @@
 import os
 import json
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from sqlalchemy.orm import Session
+from app.db.session import get_db
 import uuid
 import shutil
 from pydantic import BaseModel
@@ -12,24 +14,21 @@ UPLOAD_DIR = os.path.join("app", "static", "uploads", "wallets")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("/upload-logo")
-async def upload_wallet_logo(file: UploadFile = File(...)):
-    """Upload wallet logo to Cloudinary or local storage"""
+async def upload_wallet_logo(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Upload wallet logo with automatic WebP conversion and PostgreSQL backup"""
+    from app.core.media_helper import save_uploaded_image
     try:
-        from app.core.cloudinary_config import upload_image_to_cloudinary
-        cloudinary_url = upload_image_to_cloudinary(file.file, folder="wallets")
-        if cloudinary_url:
-            return {"image_url": cloudinary_url}
-    except Exception:
-        pass
-
-    try:
-        file.file.seek(0)
-        ext = os.path.splitext(file.filename)[1] or ".png"
-        filename = f"wallet_{uuid.uuid4().hex[:8]}{ext}"
-        file_path = os.path.join(UPLOAD_DIR, filename)
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        return {"image_url": f"/static/uploads/wallets/{filename}"}
+        url = save_uploaded_image(
+            file.file,
+            db=db,
+            subdir="wallets",
+            prefix="wallet",
+            original_filename=file.filename,
+            max_width=512,
+            quality=85,
+            cloudinary_folder="wallets",
+        )
+        return {"image_url": url}
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

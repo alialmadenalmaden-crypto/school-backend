@@ -16,35 +16,20 @@ COURSE_UPLOAD_DIR = os.path.join("app", "static", "uploads", "courses")
 os.makedirs(COURSE_UPLOAD_DIR, exist_ok=True)
 
 @router.post("/upload-cover")
-async def upload_course_cover(file: UploadFile = File(...)):
-    # 1. Try Cloudinary
+async def upload_course_cover(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.core.media_helper import save_uploaded_image
     try:
-        from app.core.cloudinary_config import upload_image_to_cloudinary
-        cloudinary_url = upload_image_to_cloudinary(file.file, folder="courses")
-        if cloudinary_url:
-            return {"image_url": cloudinary_url}
-    except Exception as cl_err:
-        print(f"Cloudinary upload bypass to local fallback: {cl_err}")
-
-    # 2. Local Fallback with WebP conversion algorithm
-    try:
-        file.file.seek(0)
-        clean_stem = f"course_{uuid.uuid4().hex[:10]}"
-        try:
-            from PIL import Image
-            img = Image.open(file.file)
-            clean_name = f"{clean_stem}.webp"
-            file_path = os.path.join(COURSE_UPLOAD_DIR, clean_name)
-            img.save(file_path, "WEBP", quality=85, optimize=True)
-            return {"image_url": f"/static/uploads/courses/{clean_name}"}
-        except Exception as pil_err:
-            file.file.seek(0)
-            ext = os.path.splitext(file.filename)[1] or ".jpg"
-            clean_name = f"{clean_stem}{ext}"
-            file_path = os.path.join(COURSE_UPLOAD_DIR, clean_name)
-            with open(file_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
-            return {"image_url": f"/static/uploads/courses/{clean_name}"}
+        url = save_uploaded_image(
+            file.file,
+            db=db,
+            subdir="courses",
+            prefix="course",
+            original_filename=file.filename,
+            max_width=1400,
+            quality=85,
+            cloudinary_folder="courses",
+        )
+        return {"image_url": url}
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

@@ -40,26 +40,21 @@ class CategoryUpdate(BaseModel):
 
 # --- Upload Image Endpoint ---
 @router.post("/upload-image")
-async def upload_category_image(file: UploadFile = File(...)):
-    """Upload icon/image file for category with Cloudinary and local fallback"""
-    # 1. Try Cloudinary
+async def upload_category_image(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Upload icon/image file for category with automatic WebP conversion and DB backup"""
+    from app.core.media_helper import save_uploaded_image
     try:
-        cloudinary_url = upload_image_to_cloudinary(file.file, folder="categories")
-        if cloudinary_url:
-            return {"image_url": cloudinary_url, "url": cloudinary_url}
-    except Exception as cl_err:
-        print(f"Cloudinary upload bypass for category image: {cl_err}")
-
-    # 2. Local Fallback
-    try:
-        file.file.seek(0)
-        ext = os.path.splitext(file.filename)[1] or ".png"
-        filename = f"cat_{uuid.uuid4().hex[:8]}{ext}"
-        file_path = os.path.join(UPLOAD_DIR, filename)
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        local_url = f"/static/uploads/categories/{filename}"
-        return {"image_url": local_url, "url": local_url}
+        url = save_uploaded_image(
+            file.file,
+            db=db,
+            subdir="categories",
+            prefix="cat",
+            original_filename=file.filename,
+            max_width=800,
+            quality=85,
+            cloudinary_folder="categories",
+        )
+        return {"image_url": url, "url": url}
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

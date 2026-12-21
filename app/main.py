@@ -176,6 +176,40 @@ def serve_certificate_receipt(filename: str, db: Session = Depends(get_db)):
         print(f"Voucher image generation note (using pure PNG fallback): {pil_err}")
         return Response(content=generate_pure_receipt_png(), media_type="image/png")
 
+# Route for serving any uploaded image reliably from disk or PostgreSQL Base64 backup
+@app.get("/static/uploads/{filepath:path}")
+@app.get("/api/static/uploads/{filepath:path}")
+def serve_uploaded_asset(filepath: str, db: Session = Depends(get_db)):
+    """
+    Serves uploaded WebP/image assets from local disk or PostgreSQL uploaded_media table.
+    Prevents 404 Not Found after cloud ephemeral container restarts/sleep.
+    """
+    if ".." in filepath:
+        raise HTTPException(status_code=404, detail="Invalid path")
+
+    safe_parts = [p for p in filepath.replace("\\", "/").split("/") if p]
+    local_path = os.path.join("app", "static", "uploads", *safe_parts)
+    if os.path.isfile(local_path):
+        explicit_mime = "image/webp" if local_path.lower().endswith(".webp") else None
+        return FileResponse(
+            local_path,
+            media_type=explicit_mime,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    from app.core.media_helper import get_stored_media_bytes
+    stored = get_stored_media_bytes(db, "/".join(safe_parts))
+    if stored:
+        img_bytes, mime_type = stored
+        return Response(
+            content=img_bytes,
+            media_type=mime_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    raise HTTPException(status_code=404, detail="Image not found")
+
+
 # Mount static directory for uploaded images
 os.makedirs("app/static", exist_ok=True)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
